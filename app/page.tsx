@@ -17,7 +17,7 @@ function getProductSales(state: ReturnType<typeof useApp>["state"]) {
 }
 
 export default function Dashboard() {
-  const { state, dispatch, setTotalStoreSales, loadSalesFromReport, resetAllData, resetSalesAndStock } = useApp()
+  const { state, dispatch, setTotalStoreSales, setMonthlyTarget, loadSalesFromReport, resetAllData, resetSalesAndStock } = useApp()
   const router = useRouter()
 
   if (state.loading) {
@@ -174,7 +174,17 @@ export default function Dashboard() {
           </div>
           <p className="text-2xl font-bold text-white mt-0.5">
             {monthlySales}
-            <span className="text-lg font-normal text-brand-200">/{totalTarget}</span>
+            <span className="text-lg font-normal text-brand-200">/</span>
+            <input
+              type="number"
+              min="1"
+              value={totalTarget}
+              onChange={(e) => {
+                const v = Math.max(1, parseInt(e.target.value) || 130)
+                setMonthlyTarget(v)
+              }}
+              className="w-16 bg-white/20 text-white text-lg font-normal rounded-lg px-2 py-0.5 inline-block align-middle focus:outline-none focus:ring-2 focus:ring-white/40 border-0 tabular-nums"
+            />
           </p>
           <div className="relative w-full bg-white/15 rounded-full h-2.5 mt-3 mb-1 overflow-hidden">
             <div

@@ -20,6 +20,7 @@ export const monthlyObjectives: MonthlyObjectives = {
     { productId: "p14", targetUnits: 10, commission75: 0, commission100: 0, isPriority: false },
     { productId: "p15", targetUnits: 10, commission75: 0, commission100: 0, isPriority: false },
     { productId: "p16", targetUnits: 10, commission75: 0, commission100: 0, isPriority: false },
+    { productId: "p29", targetUnits: 10, commission75: 0, commission100: 0, isPriority: false },
 
   ],
   iotLevels: [

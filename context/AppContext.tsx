@@ -39,6 +39,7 @@ type Action =
   | { type: "CLEAR_SAVED_MESSAGE" }
   | { type: "LOAD_SALES_FROM_REPORT"; payload: DailyReport }
   | { type: "SET_TOTAL_STORE_SALES"; payload: number }
+  | { type: "SET_MONTHLY_TARGET"; payload: number }
   | { type: "SET_LOADING"; payload: boolean }
   | { type: "SET_ERROR"; payload: string }
   | { type: "RESET_STATE" }
@@ -155,6 +156,9 @@ function appReducer(state: AppState, action: Action): AppState {
     case "SET_TOTAL_STORE_SALES":
       return { ...state, totalStoreSales: action.payload }
 
+    case "SET_MONTHLY_TARGET":
+      return { ...state, monthlyObjectives: { ...state.monthlyObjectives, totalTarget: action.payload } }
+
     case "SET_ERROR":
       return { ...state, savedMessage: action.payload }
 
@@ -174,6 +178,7 @@ interface AppContextType {
   saveCompetitionReport: (report: CompetitionReport) => Promise<void>
   loadSalesFromReport: (report: DailyReport) => void
   setTotalStoreSales: (value: number) => Promise<void>
+  setMonthlyTarget: (value: number) => Promise<void>
   resetAllData: () => Promise<void>
   resetSalesAndStock: () => Promise<void>
 }
@@ -230,6 +235,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "SET_TOTAL_STORE_SALES", payload: value })
   }, [])
 
+  const setMonthlyTarget = useCallback(async (value: number) => {
+    dispatch({ type: "SET_MONTHLY_TARGET", payload: value })
+  }, [])
+
   const resetSalesAndStock = useCallback(async () => {
     dispatch({ type: "RESET_STATE" })
   }, [])
@@ -248,6 +257,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         saveCompetitionReport,
         loadSalesFromReport,
         setTotalStoreSales,
+        setMonthlyTarget,
         resetAllData,
         resetSalesAndStock,
       }}

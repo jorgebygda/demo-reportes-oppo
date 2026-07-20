@@ -19,6 +19,7 @@ export const products: Product[] = [
   { id: "p14", name: "A6 4G", unit: "unidad", category: "Serie A", colors: ["Azul", "Dorado"] },
   { id: "p15", name: "A 6K", unit: "unidad", category: "Serie A", colors: ["Azul", "Morado"] },
   { id: "p16", name: "A5X 4+128", unit: "unidad", category: "Serie A", colors: ["Azul claro", "Morado"] },
+  { id: "p29", name: "A6x", unit: "unidad", category: "Serie A", colors: ["Azul claro", "Morado"] },
   { id: "p17", name: "Cargador 45W", unit: "unidad", category: "IoT" },
   { id: "p18", name: "Cargador 80W", unit: "unidad", category: "IoT" },
   { id: "p19", name: "Enco Buds 3 Pro", unit: "unidad", category: "IoT" },
