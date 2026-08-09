@@ -19,23 +19,23 @@ export interface CommissionTarget {
   isPriority: boolean
 }
 
-export interface IoTLevel {
+export interface AttachmentLevel {
   level: number
   percentage: number
   bonus: number
 }
 
-export interface IHSLevel {
+export interface PremiumShareLevel {
   percentage: number
   bonus: number
 }
 
 export interface MonthlyObjectives {
   totalTarget: number
-  accessoryTarget: number
   commissionTargets: CommissionTarget[]
-  iotLevels: IoTLevel[]
-  ihsLevels: IHSLevel[]
+  premiumShareLevels: PremiumShareLevel[]
+  attachmentLevels: AttachmentLevel[]
+  premiumProductIds: string[]
 }
 
 export interface StockEntry {

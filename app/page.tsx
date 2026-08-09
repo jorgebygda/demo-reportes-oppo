@@ -17,7 +17,7 @@ function getProductSales(state: ReturnType<typeof useApp>["state"]) {
 }
 
 export default function Dashboard() {
-  const { state, dispatch, setTotalStoreSales, setMonthlyTarget, loadSalesFromReport, resetAllData, resetSalesAndStock } = useApp()
+  const { state, dispatch, setMonthlyTarget, loadSalesFromReport, resetAllData, resetSalesAndStock } = useApp()
   const router = useRouter()
 
   if (state.loading) {
@@ -53,7 +53,8 @@ export default function Dashboard() {
 
   const totalTarget = state.monthlyObjectives.totalTarget
   const mmPercent = totalTarget > 0 ? Math.round((monthlySales / totalTarget) * 100) : 0
-  const mmTier = mmPercent >= 100 ? "100" : mmPercent >= 75 ? "75" : "min"
+  const tier75Units = Math.ceil(totalTarget * 0.75)
+  const mmTier = monthlySales >= totalTarget ? "100" : monthlySales >= tier75Units ? "75" : "min"
 
   const handleEditSales = () => {
     if (todayReport) {
@@ -87,23 +88,32 @@ export default function Dashboard() {
       .filter((s) => state.products.find((p) => p.id === s.productId)?.category === "IoT")
       .reduce((s, e) => s + e.quantity, 0), 0)
 
-  const accessoryPct = totalTarget > 0
-    ? Math.round((accessorySales / totalTarget) * 100)
+  const premiumProductIds = state.monthlyObjectives.premiumProductIds
+  const premiumSales = allMonthlySales
+    .reduce((sum, r) => sum + r.sales
+      .filter((s) => premiumProductIds.includes(s.productId))
+      .reduce((s, e) => s + e.quantity, 0), 0)
+
+  const premiumSharePct = monthlySales > 0
+    ? Math.round((premiumSales / monthlySales) * 100)
     : 0
 
-  const currentIotLevel = [...state.monthlyObjectives.iotLevels]
+  const premiumShareUnlocked = monthlySales >= totalTarget
+  const currentPremiumShareLevel = [...state.monthlyObjectives.premiumShareLevels]
     .reverse()
-    .find((l) => accessorySales >= Math.ceil(totalTarget * l.percentage / 100))
+    .find((l) => premiumSharePct >= l.percentage)
 
-  const ihsPct = state.totalStoreSales > 0
-    ? Math.round((monthlySales / state.totalStoreSales) * 100)
+  const attachmentRatePct = monthlySales > 0
+    ? Math.round((accessorySales / monthlySales) * 100)
     : 0
 
-  const currentIhsLevel = [...state.monthlyObjectives.ihsLevels]
+  const currentAttachmentLevel = [...state.monthlyObjectives.attachmentLevels]
     .reverse()
-    .find((l) => ihsPct >= l.percentage)
+    .find((l) => attachmentRatePct >= l.percentage)
 
-  const commissionEnabled = mmPercent >= 75
+  const attachmentUnlocked = premiumShareUnlocked && (currentPremiumShareLevel !== undefined)
+
+  const commissionEnabled = monthlySales >= tier75Units
 
   return (
     <div className="px-4 pt-6 pb-28">
@@ -235,12 +245,12 @@ export default function Dashboard() {
                       </td>
                       <td className="text-center font-bold text-slate-900 tabular-nums py-2 px-2">{sold}</td>
                       <td className="text-right tabular-nums py-2 px-3">
-                        <span className="text-xs text-slate-400">{ct.commission75}€/u</span>
+                        <span className="text-xs text-slate-400">{ct.commission75.toLocaleString("es-ES")}€/u</span>
                         <br />
                         <span className="font-semibold text-slate-800">{est75.toLocaleString("es-ES")}€</span>
                       </td>
                       <td className="text-right tabular-nums py-2 px-3">
-                        <span className="text-xs text-slate-400">{ct.commission100}€/u</span>
+                        <span className="text-xs text-slate-400">{ct.commission100.toLocaleString("es-ES")}€/u</span>
                         <br />
                         <span className="font-semibold text-slate-800">{est100.toLocaleString("es-ES")}€</span>
                       </td>
@@ -280,7 +290,7 @@ export default function Dashboard() {
         <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-card">
           <h2 className="font-semibold text-slate-800 mb-4 flex items-center gap-2">
             <span className="w-5 h-5 rounded-md bg-indigo-100 flex items-center justify-center text-xs text-indigo-600 font-bold">IoT</span>
-            IoT Accesorios — Diversificación
+            Attachment Rate — Accesorios
           </h2>
           <div className="flex items-center gap-4 mb-3">
             <div className="flex-1">
@@ -291,25 +301,27 @@ export default function Dashboard() {
             </div>
             <div className="flex-1">
               <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">
-                Objetivo móviles
+                Smartphones vendidos
               </label>
-              <p className="text-2xl font-bold text-slate-900">{totalTarget}</p>
+              <p className="text-2xl font-bold text-slate-900">{monthlySales}</p>
             </div>
           </div>
-          <p className="text-xs text-slate-400 -mt-2 mb-2">
-            Los accesorios se registran desde la página de ventas
-          </p>
+          {!attachmentUnlocked && (
+            <p className="text-xs text-slate-400 -mt-2 mb-2">
+              Requiere alcanzar el objetivo de smartphones y el de premium share
+            </p>
+          )}
           <div className="w-full bg-slate-100 rounded-full h-2.5 mb-2 overflow-hidden">
             <div
               className="bg-indigo-500 h-full rounded-full transition-all duration-500"
-              style={{ width: `${Math.min(100, accessoryPct)}%` }}
+              style={{ width: `${Math.min(100, (attachmentRatePct / state.monthlyObjectives.attachmentLevels[2].percentage) * 100)}%` }}
             />
           </div>
-          <p className="text-xs text-slate-400 mb-3">{accessoryPct}% del objetivo de móviles ({accessorySales} / {totalTarget})</p>
+          <p className="text-xs text-slate-400 mb-3">{attachmentRatePct}% de attachment ({accessorySales} acc. / {monthlySales} móviles)</p>
           <div className="space-y-1.5">
-            {state.monthlyObjectives.iotLevels.map((l) => {
-              const needed = Math.ceil(totalTarget * l.percentage / 100)
-              const achieved = accessorySales >= needed
+            {state.monthlyObjectives.attachmentLevels.map((l) => {
+              const achieved = attachmentUnlocked && attachmentRatePct >= l.percentage
+              const needed = Math.ceil(monthlySales * l.percentage / 100)
               return (
                 <div
                   key={l.level}
@@ -319,59 +331,55 @@ export default function Dashboard() {
                       : "bg-slate-50 text-slate-400"
                   }`}
                 >
-                  <span>Nivel {l.level}: {needed} ud. ({l.percentage}% de {totalTarget})</span>
+                  <span>Nivel {l.level}: {needed} ud. ({l.percentage}% de {monthlySales})</span>
                   <span className="tabular-nums">{l.bonus}€ {achieved ? "✓" : ""}</span>
                 </div>
               )
             })}
           </div>
-          {accessorySales > 0 && (
+          {attachmentUnlocked && (
             <p className="text-sm font-semibold text-indigo-600 mt-3">
-              {currentIotLevel
-                ? `Bonus actual: ${currentIotLevel.bonus}€ (Nivel ${currentIotLevel.level})`
-                : `Faltan ${Math.ceil(totalTarget * state.monthlyObjectives.iotLevels[0].percentage / 100) - accessorySales} accesorios para Nivel 1`}
+              {currentAttachmentLevel
+                ? `Bonus actual: ${currentAttachmentLevel.bonus}€ (Nivel ${currentAttachmentLevel.level})`
+                : `Faltan ${Math.ceil(monthlySales * state.monthlyObjectives.attachmentLevels[0].percentage / 100) - accessorySales} accesorios para Nivel 1`}
             </p>
           )}
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-card">
           <h2 className="font-semibold text-slate-800 mb-4 flex items-center gap-2">
-            <span className="w-5 h-5 rounded-md bg-amber-100 flex items-center justify-center text-xs text-amber-600 font-bold">%</span>
-            IHS Bonus — Mi Impacto
+            <span className="w-5 h-5 rounded-md bg-amber-100 flex items-center justify-center text-xs text-amber-600 font-bold">P</span>
+            Premium Share — Gama alta
           </h2>
           <div className="flex items-center gap-4 mb-3">
             <div className="flex-1">
               <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">
-                Míos vendidos
+                Reno + Find
               </label>
-              <p className="text-2xl font-bold text-slate-900">{monthlySales}</p>
+              <p className="text-2xl font-bold text-slate-900">{premiumSales}</p>
             </div>
             <div className="flex-1">
               <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">
-                Total tienda
+                Smartphones vendidos
               </label>
-              <input
-                type="number"
-                min="0"
-                value={state.totalStoreSales || ""}
-                placeholder="0"
-                onChange={(e) =>
-                  setTotalStoreSales(Math.max(0, parseInt(e.target.value) || 0))
-                }
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent"
-              />
+              <p className="text-2xl font-bold text-slate-900">{monthlySales}</p>
             </div>
           </div>
-          <div className="relative w-full bg-slate-100 rounded-full h-2.5 mb-2 overflow-hidden">
+          {!premiumShareUnlocked && (
+            <p className="text-xs text-slate-400 -mt-2 mb-2">
+              Requiere alcanzar el objetivo de smartphones ({totalTarget} uds.)
+            </p>
+          )}
+          <div className="w-full bg-slate-100 rounded-full h-2.5 mb-2 overflow-hidden">
             <div
               className="bg-amber-500 h-full rounded-full transition-all duration-500"
-              style={{ width: `${Math.min(100, ihsPct)}%` }}
+              style={{ width: `${Math.min(100, (premiumSharePct / state.monthlyObjectives.premiumShareLevels[2].percentage) * 100)}%` }}
             />
           </div>
-          <p className="text-xs text-slate-400 mb-3">{ihsPct}% de cuota de mercado</p>
+          <p className="text-xs text-slate-400 mb-3">{premiumSharePct}% de ventas en gama alta</p>
           <div className="space-y-1.5">
-            {state.monthlyObjectives.ihsLevels.map((l) => {
-              const achieved = ihsPct >= l.percentage
+            {state.monthlyObjectives.premiumShareLevels.map((l) => {
+              const achieved = premiumShareUnlocked && premiumSharePct >= l.percentage
               return (
                 <div
                   key={l.percentage}
@@ -387,9 +395,9 @@ export default function Dashboard() {
               )
             })}
           </div>
-          {currentIhsLevel && (
+          {premiumShareUnlocked && currentPremiumShareLevel && (
             <p className="text-sm font-semibold text-amber-600 mt-3">
-              Bonus actual: {currentIhsLevel.bonus}€ ({">"}{currentIhsLevel.percentage}%)
+              Bonus actual: {currentPremiumShareLevel.bonus}€ ({">"}{currentPremiumShareLevel.percentage}%)
             </p>
           )}
         </div>
