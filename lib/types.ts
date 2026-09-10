@@ -19,22 +19,15 @@ export interface CommissionTarget {
   isPriority: boolean
 }
 
-export interface AttachmentLevel {
-  level: number
-  percentage: number
-  bonus: number
-}
-
 export interface PremiumShareLevel {
-  percentage: number
-  bonus: number
+  tier: number
+  units: number
 }
 
 export interface MonthlyObjectives {
   totalTarget: number
   commissionTargets: CommissionTarget[]
   premiumShareLevels: PremiumShareLevel[]
-  attachmentLevels: AttachmentLevel[]
   premiumProductIds: string[]
 }
 

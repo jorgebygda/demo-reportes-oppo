@@ -53,8 +53,19 @@ export default function Dashboard() {
 
   const totalTarget = state.monthlyObjectives.totalTarget
   const mmPercent = totalTarget > 0 ? Math.round((monthlySales / totalTarget) * 100) : 0
-  const tier75Units = Math.ceil(totalTarget * 0.75)
-  const mmTier = monthlySales >= totalTarget ? "100" : monthlySales >= tier75Units ? "75" : "min"
+
+  const premiumProductIds = state.monthlyObjectives.premiumProductIds
+  const premiumSales = allMonthlySales
+    .reduce((sum, r) => sum + r.sales
+      .filter((s) => premiumProductIds.includes(s.productId))
+      .reduce((s, e) => s + e.quantity, 0), 0)
+
+  const premiumT1Units = state.monthlyObjectives.premiumShareLevels.find((l) => l.tier === 1)?.units ?? 31
+  const premiumT2Units = state.monthlyObjectives.premiumShareLevels.find((l) => l.tier === 2)?.units ?? 32
+  const phoneObjectiveMet = monthlySales >= totalTarget
+  const premiumObjectiveMet = premiumSales >= premiumT1Units
+  const commissionEnabled = phoneObjectiveMet && premiumObjectiveMet
+  const currentTier = premiumSales >= premiumT2Units ? 2 : premiumSales >= premiumT1Units ? 1 : null
 
   const handleEditSales = () => {
     if (todayReport) {
@@ -81,39 +92,6 @@ export default function Dashboard() {
     }, {} as Record<string, { name: string; colors?: string[]; items: { color?: string; quantity: number }[] }[]>)
 
   const hasStock = Object.keys(stockByCategory).length > 0
-
-  const accessorySales = state.dailyReports
-    .filter((r) => r.date.startsWith(currentMonth))
-    .reduce((sum, r) => sum + r.sales
-      .filter((s) => state.products.find((p) => p.id === s.productId)?.category === "IoT")
-      .reduce((s, e) => s + e.quantity, 0), 0)
-
-  const premiumProductIds = state.monthlyObjectives.premiumProductIds
-  const premiumSales = allMonthlySales
-    .reduce((sum, r) => sum + r.sales
-      .filter((s) => premiumProductIds.includes(s.productId))
-      .reduce((s, e) => s + e.quantity, 0), 0)
-
-  const premiumSharePct = monthlySales > 0
-    ? Math.round((premiumSales / monthlySales) * 100)
-    : 0
-
-  const premiumShareUnlocked = monthlySales >= totalTarget
-  const currentPremiumShareLevel = [...state.monthlyObjectives.premiumShareLevels]
-    .reverse()
-    .find((l) => premiumSharePct >= l.percentage)
-
-  const attachmentRatePct = monthlySales > 0
-    ? Math.round((accessorySales / monthlySales) * 100)
-    : 0
-
-  const currentAttachmentLevel = [...state.monthlyObjectives.attachmentLevels]
-    .reverse()
-    .find((l) => attachmentRatePct >= l.percentage)
-
-  const attachmentUnlocked = premiumShareUnlocked && (currentPremiumShareLevel !== undefined)
-
-  const commissionEnabled = monthlySales >= tier75Units
 
   return (
     <div className="px-4 pt-6 pb-28">
@@ -178,8 +156,8 @@ export default function Dashboard() {
             <p className="text-xs font-semibold text-brand-100 uppercase tracking-wider">
               MM Smartphone
             </p>
-            <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${mmTier === "100" ? "bg-emerald-400 text-emerald-900" : mmTier === "75" ? "bg-amber-400 text-amber-900" : "bg-white/15 text-brand-200"}`}>
-              {mmTier === "100" ? "Objetivo cumplido" : mmTier === "75" ? "Mínimo alcanzado" : "Por debajo del mínimo"}
+            <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${phoneObjectiveMet ? "bg-emerald-400 text-emerald-900" : "bg-white/15 text-brand-200"}`}>
+              {phoneObjectiveMet ? "Objetivo cumplido" : "Por debajo del mínimo"}
             </span>
           </div>
           <p className="text-2xl font-bold text-white mt-0.5">
@@ -190,7 +168,7 @@ export default function Dashboard() {
               min="1"
               value={totalTarget}
               onChange={(e) => {
-                const v = Math.max(1, parseInt(e.target.value) || 130)
+                const v = Math.max(1, parseInt(e.target.value) || 85)
                 setMonthlyTarget(v)
               }}
               className="w-16 bg-white/20 text-white text-lg font-normal rounded-lg px-2 py-0.5 inline-block align-middle focus:outline-none focus:ring-2 focus:ring-white/40 border-0 tabular-nums"
@@ -204,13 +182,12 @@ export default function Dashboard() {
           </div>
           <div className="flex justify-between text-[11px] text-brand-200">
             <span>0</span>
-            <span className={mmPercent >= 75 ? "text-amber-300 font-bold" : ""}>75%</span>
             <span className={mmPercent >= 100 ? "text-emerald-300 font-bold" : ""}>100%</span>
           </div>
           <p className="text-xs text-brand-200 mt-2">
             {commissionEnabled
-              ? `Comisiones habilitadas (${mmPercent}% del objetivo)`
-              : `Mínimo del 75% necesario para comisiones (actual: ${mmPercent}%)`}
+              ? `Comisiones habilitadas — Tier ${currentTier}`
+              : `Requiere ${totalTarget} smartphones + ${premiumT1Units} premium para acceder a incentivos`}
           </p>
         </div>
 
@@ -219,22 +196,29 @@ export default function Dashboard() {
             <span className="w-5 h-5 rounded-md bg-brand-100 flex items-center justify-center text-xs text-brand-600 font-bold">P</span>
             Pilar — comisiones
           </h2>
+          {!commissionEnabled && (
+            <p className="text-xs text-slate-400 mb-3">
+              Requiere {totalTarget} smartphones + {premiumT1Units} premium para acceder a comisiones
+            </p>
+          )}
           <div className="overflow-x-auto -mx-5">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-xs text-slate-400 border-b border-slate-100">
                   <th className="text-left font-semibold px-4 pb-2">Modelo</th>
                   <th className="text-center font-semibold pb-2 px-2">Ud.</th>
-                  <th className="text-right font-semibold pb-2 px-3">Al 75%</th>
-                  <th className="text-right font-semibold pb-2 px-3">Al 100%</th>
+                  <th className={`text-right font-semibold pb-2 px-3 ${currentTier === 1 ? "text-brand-600" : ""}`}>T1</th>
+                  <th className={`text-right font-semibold pb-2 px-3 ${currentTier === 2 ? "text-emerald-600" : ""}`}>T2</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
                 {state.monthlyObjectives.commissionTargets.map((ct) => {
                   const ps = productSales.find((p) => p.product.id === ct.productId)
                   const sold = ps?.total ?? 0
-                  const est75 = sold * ct.commission75
-                  const est100 = sold * ct.commission100
+                  const estT1 = sold * ct.commission75
+                  const estT2 = sold * ct.commission100
+                  const t1Active = commissionEnabled && currentTier !== null
+                  const t2Active = commissionEnabled && currentTier === 2
                   return (
                     <tr key={ct.productId} className="hover:bg-slate-50 transition-colors">
                       <td className="py-2 px-4">
@@ -244,15 +228,15 @@ export default function Dashboard() {
                         </div>
                       </td>
                       <td className="text-center font-bold text-slate-900 tabular-nums py-2 px-2">{sold}</td>
-                      <td className="text-right tabular-nums py-2 px-3">
+                      <td className={`text-right tabular-nums py-2 px-3 ${!t1Active ? "opacity-40" : ""}`}>
                         <span className="text-xs text-slate-400">{ct.commission75.toLocaleString("es-ES")}€/u</span>
                         <br />
-                        <span className="font-semibold text-slate-800">{est75.toLocaleString("es-ES")}€</span>
+                        <span className={`font-semibold ${currentTier === 1 ? "text-brand-600" : "text-slate-800"}`}>{estT1.toLocaleString("es-ES")}€</span>
                       </td>
-                      <td className="text-right tabular-nums py-2 px-3">
+                      <td className={`text-right tabular-nums py-2 px-3 ${!t2Active ? "opacity-40" : ""}`}>
                         <span className="text-xs text-slate-400">{ct.commission100.toLocaleString("es-ES")}€/u</span>
                         <br />
-                        <span className="font-semibold text-slate-800">{est100.toLocaleString("es-ES")}€</span>
+                        <span className={`font-semibold ${currentTier === 2 ? "text-emerald-600" : "text-slate-800"}`}>{estT2.toLocaleString("es-ES")}€</span>
                       </td>
                     </tr>
                   )
@@ -267,14 +251,14 @@ export default function Dashboard() {
                       return s + (ps?.total ?? 0)
                     }, 0)}
                   </td>
-                  <td className="text-right tabular-nums py-3 px-3 text-brand-600">
+                  <td className={`text-right tabular-nums py-3 px-3 ${currentTier === 1 ? "text-brand-600" : "text-slate-400"}`}>
                     {state.monthlyObjectives.commissionTargets.reduce((s, ct) => {
                       const ps = productSales.find((p) => p.product.id === ct.productId)
                       const sold = ps?.total ?? 0
                       return s + sold * ct.commission75
                     }, 0).toLocaleString("es-ES")}€
                   </td>
-                  <td className="text-right tabular-nums py-3 px-3 text-emerald-600">
+                  <td className={`text-right tabular-nums py-3 px-3 ${currentTier === 2 ? "text-emerald-600" : "text-slate-400"}`}>
                     {state.monthlyObjectives.commissionTargets.reduce((s, ct) => {
                       const ps = productSales.find((p) => p.product.id === ct.productId)
                       const sold = ps?.total ?? 0
@@ -289,115 +273,62 @@ export default function Dashboard() {
 
         <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-card">
           <h2 className="font-semibold text-slate-800 mb-4 flex items-center gap-2">
-            <span className="w-5 h-5 rounded-md bg-indigo-100 flex items-center justify-center text-xs text-indigo-600 font-bold">IoT</span>
-            Attachment Rate — Accesorios
-          </h2>
-          <div className="flex items-center gap-4 mb-3">
-            <div className="flex-1">
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">
-                Accesorios vendidos
-              </label>
-              <p className="text-2xl font-bold text-slate-900">{accessorySales}</p>
-            </div>
-            <div className="flex-1">
-              <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">
-                Smartphones vendidos
-              </label>
-              <p className="text-2xl font-bold text-slate-900">{monthlySales}</p>
-            </div>
-          </div>
-          {!attachmentUnlocked && (
-            <p className="text-xs text-slate-400 -mt-2 mb-2">
-              Requiere alcanzar el objetivo de smartphones y el de premium share
-            </p>
-          )}
-          <div className="w-full bg-slate-100 rounded-full h-2.5 mb-2 overflow-hidden">
-            <div
-              className="bg-indigo-500 h-full rounded-full transition-all duration-500"
-              style={{ width: `${Math.min(100, (attachmentRatePct / state.monthlyObjectives.attachmentLevels[2].percentage) * 100)}%` }}
-            />
-          </div>
-          <p className="text-xs text-slate-400 mb-3">{attachmentRatePct}% de attachment ({accessorySales} acc. / {monthlySales} móviles)</p>
-          <div className="space-y-1.5">
-            {state.monthlyObjectives.attachmentLevels.map((l) => {
-              const achieved = attachmentUnlocked && attachmentRatePct >= l.percentage
-              const needed = Math.ceil(monthlySales * l.percentage / 100)
-              return (
-                <div
-                  key={l.level}
-                  className={`flex items-center justify-between py-2 px-3 rounded-xl text-sm ${
-                    achieved
-                      ? "bg-indigo-50 text-indigo-700 font-semibold"
-                      : "bg-slate-50 text-slate-400"
-                  }`}
-                >
-                  <span>Nivel {l.level}: {needed} ud. ({l.percentage}% de {monthlySales})</span>
-                  <span className="tabular-nums">{l.bonus}€ {achieved ? "✓" : ""}</span>
-                </div>
-              )
-            })}
-          </div>
-          {attachmentUnlocked && (
-            <p className="text-sm font-semibold text-indigo-600 mt-3">
-              {currentAttachmentLevel
-                ? `Bonus actual: ${currentAttachmentLevel.bonus}€ (Nivel ${currentAttachmentLevel.level})`
-                : `Faltan ${Math.ceil(monthlySales * state.monthlyObjectives.attachmentLevels[0].percentage / 100) - accessorySales} accesorios para Nivel 1`}
-            </p>
-          )}
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-card">
-          <h2 className="font-semibold text-slate-800 mb-4 flex items-center gap-2">
             <span className="w-5 h-5 rounded-md bg-amber-100 flex items-center justify-center text-xs text-amber-600 font-bold">P</span>
-            Premium Share — Gama alta
+            Objetivo Premium
           </h2>
           <div className="flex items-center gap-4 mb-3">
             <div className="flex-1">
               <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">
-                Reno + Find
+                Reno + Find vendidos
               </label>
               <p className="text-2xl font-bold text-slate-900">{premiumSales}</p>
             </div>
             <div className="flex-1">
               <label className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">
-                Smartphones vendidos
+                Objetivo
               </label>
-              <p className="text-2xl font-bold text-slate-900">{monthlySales}</p>
+              <p className="text-2xl font-bold text-slate-900">{premiumT1Units}</p>
             </div>
           </div>
-          {!premiumShareUnlocked && (
+          {!phoneObjectiveMet && (
             <p className="text-xs text-slate-400 -mt-2 mb-2">
-              Requiere alcanzar el objetivo de smartphones ({totalTarget} uds.)
+              Primero alcanza el objetivo de {totalTarget} smartphones
             </p>
           )}
-          <div className="w-full bg-slate-100 rounded-full h-2.5 mb-2 overflow-hidden">
+          <div className="relative w-full bg-slate-100 rounded-full h-2.5 mb-2 overflow-hidden">
             <div
               className="bg-amber-500 h-full rounded-full transition-all duration-500"
-              style={{ width: `${Math.min(100, (premiumSharePct / state.monthlyObjectives.premiumShareLevels[2].percentage) * 100)}%` }}
+              style={{ width: `${Math.min(100, (premiumSales / premiumT2Units) * 100)}%` }}
             />
           </div>
-          <p className="text-xs text-slate-400 mb-3">{premiumSharePct}% de ventas en gama alta</p>
+          <p className="text-xs text-slate-400 mb-3">{premiumSales} / {premiumT2Units} ud. premium</p>
           <div className="space-y-1.5">
             {state.monthlyObjectives.premiumShareLevels.map((l) => {
-              const achieved = premiumShareUnlocked && premiumSharePct >= l.percentage
+              const achieved = phoneObjectiveMet && premiumSales >= l.units
               return (
                 <div
-                  key={l.percentage}
+                  key={l.tier}
                   className={`flex items-center justify-between py-2 px-3 rounded-xl text-sm ${
                     achieved
-                      ? "bg-amber-50 text-amber-700 font-semibold"
+                      ? currentTier === l.tier
+                        ? "bg-amber-50 text-amber-700 font-semibold"
+                        : "bg-emerald-50 text-emerald-700 font-semibold"
                       : "bg-slate-50 text-slate-400"
                   }`}
                 >
-                  <span>{">"}{l.percentage}%</span>
-                  <span className="tabular-nums">{l.bonus}€ {achieved ? "✓" : ""}</span>
+                  <span>T{l.tier}: {l.units} ud. premium</span>
+                  <span className="tabular-nums">
+                    {achieved
+                      ? currentTier === l.tier ? "Tier actual ✓" : "Superado ✓"
+                      : `Faltan ${Math.max(0, l.units - premiumSales)} ud.`}
+                  </span>
                 </div>
               )
             })}
           </div>
-          {premiumShareUnlocked && currentPremiumShareLevel && (
+          {commissionEnabled && (
             <p className="text-sm font-semibold text-amber-600 mt-3">
-              Bonus actual: {currentPremiumShareLevel.bonus}€ ({">"}{currentPremiumShareLevel.percentage}%)
+              Comisiones al Tier {currentTier} — {currentTier === 2 ? "máximo" : "base"}
             </p>
           )}
         </div>
