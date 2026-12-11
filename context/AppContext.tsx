@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import {
   createContext,
@@ -8,9 +8,10 @@ import {
   useCallback,
   ReactNode,
 } from "react"
-import { DailyReport, CompetitionReport, StockEntry, SaleEntry } from "@/lib/types"
-import { products as localProducts } from "@/lib/mockData"
+import { DailyReport, CompetitionReport, StockEntry, SaleEntry, CampaignConfig, WorkingDayConfig } from "@/lib/types"
+import { products as localProducts, storeName as localStoreName } from "@/lib/mockData"
 import { monthlyObjectives } from "@/lib/objectives"
+import { campaignConfig } from "@/lib/campaignConfig"
 
 interface AppState {
   products: typeof localProducts
@@ -23,6 +24,7 @@ interface AppState {
   reportDate: string
   savedMessage: string | null
   monthlyObjectives: typeof monthlyObjectives
+  campaignConfig: CampaignConfig
   loading: boolean
 }
 
@@ -41,6 +43,8 @@ type Action =
   | { type: "SET_LOADING"; payload: boolean }
   | { type: "SET_ERROR"; payload: string }
   | { type: "RESET_STATE" }
+  | { type: "SET_CAMPAIGN_CONFIG"; payload: CampaignConfig }
+  | { type: "SET_WORKING_DAY"; payload: { date: string; isWorkingDay: boolean; shiftsRemaining: number } }
 
 const today = new Date().toISOString().split("T")[0]
 
@@ -53,7 +57,7 @@ function buildInitialStock() {
 
 const initialState: AppState = {
   products: localProducts,
-  storeName: "Demo Reportes OPPO",
+  storeName: localStoreName,
   dailyReports: [],
   competitionReports: [],
   currentStock: buildInitialStock(),
@@ -62,9 +66,9 @@ const initialState: AppState = {
   reportDate: today,
   savedMessage: null,
   monthlyObjectives,
+  campaignConfig,
   loading: true,
 }
-
 function appReducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case "INIT_STATE":
@@ -100,14 +104,15 @@ function appReducer(state: AppState, action: Action): AppState {
         (s) => s.productId === action.payload.productId && (s.color ?? "") === c
       )
       const sales = [...state.currentSales]
+      const qty = action.payload.quantity
       if (existing >= 0) {
-        if (action.payload.quantity <= 0) {
+        if (qty === 0) {
           sales.splice(existing, 1)
         } else {
-          sales[existing] = { productId: action.payload.productId, color: c, quantity: action.payload.quantity }
+          sales[existing] = { productId: action.payload.productId, color: c, quantity: qty }
         }
-      } else if (action.payload.quantity > 0) {
-        sales.push({ productId: action.payload.productId, color: c, quantity: action.payload.quantity })
+      } else if (qty !== 0) {
+        sales.push({ productId: action.payload.productId, color: c, quantity: qty })
       }
       return { ...state, currentSales: sales }
     }
@@ -156,6 +161,25 @@ function appReducer(state: AppState, action: Action): AppState {
     case "SET_ERROR":
       return { ...state, savedMessage: action.payload }
 
+    case "SET_CAMPAIGN_CONFIG":
+      return { ...state, campaignConfig: action.payload }
+
+    case "SET_WORKING_DAY": {
+      const workingDays = [...state.campaignConfig.workingDays]
+      const existing = workingDays.findIndex((wd) => wd.date === action.payload.date)
+      const entry: WorkingDayConfig = {
+        date: action.payload.date,
+        isWorkingDay: action.payload.isWorkingDay,
+        shiftsRemaining: action.payload.shiftsRemaining,
+      }
+      if (existing >= 0) workingDays[existing] = entry
+      else workingDays.push(entry)
+      return {
+        ...state,
+        campaignConfig: { ...state.campaignConfig, workingDays },
+      }
+    }
+
     case "RESET_STATE":
       return { ...initialState, loading: false }
 
@@ -163,7 +187,6 @@ function appReducer(state: AppState, action: Action): AppState {
       return state
   }
 }
-
 interface AppContextType {
   state: AppState
   dispatch: React.Dispatch<Action>
@@ -172,6 +195,8 @@ interface AppContextType {
   saveCompetitionReport: (report: CompetitionReport) => Promise<void>
   loadSalesFromReport: (report: DailyReport) => void
   setMonthlyTarget: (value: number) => Promise<void>
+  setCampaignConfig: (config: CampaignConfig) => Promise<void>
+  setWorkingDay: (date: string, isWorkingDay: boolean, shiftsRemaining: number) => Promise<void>
   resetAllData: () => Promise<void>
   resetSalesAndStock: () => Promise<void>
 }
@@ -228,6 +253,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "SET_MONTHLY_TARGET", payload: value })
   }, [])
 
+  const setCampaignConfig = useCallback(async (config: CampaignConfig) => {
+    dispatch({ type: "SET_CAMPAIGN_CONFIG", payload: config })
+  }, [])
+
+  const setWorkingDay = useCallback(async (date: string, isWorkingDay: boolean, shiftsRemaining: number) => {
+    dispatch({ type: "SET_WORKING_DAY", payload: { date, isWorkingDay, shiftsRemaining } })
+  }, [])
+
   const resetSalesAndStock = useCallback(async () => {
     dispatch({ type: "RESET_STATE" })
   }, [])
@@ -246,6 +279,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         saveCompetitionReport,
         loadSalesFromReport,
         setMonthlyTarget,
+        setCampaignConfig,
+        setWorkingDay,
         resetAllData,
         resetSalesAndStock,
       }}
