@@ -23,6 +23,15 @@ export default function Dashboard() {
   const router = useRouter()
   const [editDay, setEditDay] = useState<string | null>(null)
 
+  const today = new Date().toISOString().split("T")[0]
+  const config: CampaignConfig = state.campaignConfig ?? campaignConfig
+
+  // Cálculo de campaña sobre todos los reportes guardados dentro del período
+  const result = useMemo(
+    () => computeCampaign(state.dailyReports, state.products, config),
+    [state.dailyReports, state.products, config]
+  )
+
   if (state.loading) {
     return (
       <div className="px-4 pt-6 pb-28">
@@ -32,15 +41,6 @@ export default function Dashboard() {
       </div>
     )
   }
-
-  const today = new Date().toISOString().split("T")[0]
-  const config: CampaignConfig = state.campaignConfig ?? campaignConfig
-
-  // Cálculo de campaña sobre todos los reportes guardados dentro del período
-  const result = useMemo(
-    () => computeCampaign(state.dailyReports, state.products, config),
-    [state.dailyReports, state.products, config]
-  )
 
   const todayReport = state.dailyReports.find((r) => r.date === today)
   const todayPhoneSales = todayReport
