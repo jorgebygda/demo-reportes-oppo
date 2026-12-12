@@ -222,8 +222,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => data.subscription.unsubscribe()
   }, [])
 
-  async function sendLink(event: FormEvent<HTMLFormElement>) {
+  async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const password = String(new FormData(event.currentTarget).get("password") ?? "")
+    setSending(true)
+    setMessage("")
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+      if (error) setMessage(error.status === 429 ? "Demasiados intentos. Espera unos minutos." : "Comprueba el correo y la contraseña.")
+    } catch {
+      setMessage("No se pudo conectar. Inténtalo de nuevo.")
+    } finally {
+      setSending(false)
+    }
+  }
+
+  async function sendLink() {
+    if (!email.trim()) {
+      setMessage("Escribe tu correo electrónico.")
+      return
+    }
     setSending(true)
     const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: {
       shouldCreateUser: false,
@@ -237,15 +255,63 @@ export function AppProvider({ children }: { children: ReactNode }) {
   if (!session) return (
     <main className="mx-auto max-w-sm p-6 mt-10">
       <h1 className="text-xl font-semibold">Acceso al panel OPPO</h1>
-      <form className="mt-5 space-y-3" onSubmit={sendLink}>
+      <form className="mt-5 space-y-3" onSubmit={signIn}>
         <label className="block" htmlFor="panel-email">Correo electrónico</label>
         <input className="w-full rounded border p-3" id="panel-email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
-        <button className="w-full rounded bg-slate-900 p-3 text-white" disabled={sending}>Enviar enlace de acceso</button>
+        <label className="block" htmlFor="panel-password">Contraseña</label>
+        <input className="w-full rounded border p-3" id="panel-password" name="password" type="password" autoComplete="current-password" required />
+        <button className="w-full rounded bg-slate-900 p-3 text-white" disabled={sending}>Entrar con contraseña</button>
+        <button type="button" className="w-full p-3 underline" onClick={sendLink} disabled={sending}>Enviar enlace de acceso</button>
       </form>
       <p className="mt-4 text-sm" role="status">{message}</p>
     </main>
   )
-  return <ConnectedPanel key={session.user.id} ownerId={session.user.id}>{children}</ConnectedPanel>
+  return <ConnectedPanel key={session.user.id} ownerId={session.user.id}><PasswordSettings />{children}</ConnectedPanel>
+}
+
+function PasswordSettings() {
+  const [message, setMessage] = useState("")
+  const [saving, setSaving] = useState(false)
+
+  async function savePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = new FormData(form)
+    const password = String(data.get("password") ?? "")
+    if (password !== data.get("confirmation")) {
+      setMessage("Las contraseñas no coinciden.")
+      return
+    }
+    setSaving(true)
+    setMessage("")
+    try {
+      const { error } = await supabase.auth.updateUser({ password })
+      if (error) {
+        setMessage("No se pudo guardar la contraseña. Comprueba los requisitos o vuelve a iniciar sesión si tu sesión es antigua.")
+        return
+      }
+      form.reset()
+      setMessage("Contraseña guardada. Ya puedes usarla en el móvil.")
+    } catch {
+      setMessage("No se pudo conectar. Inténtalo de nuevo.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <details className="mx-auto max-w-lg px-4 pt-3 text-sm">
+      <summary className="cursor-pointer underline">Configurar contraseña</summary>
+      <form className="my-3 space-y-2" onSubmit={savePassword}>
+        <label className="block" htmlFor="new-password">Nueva contraseña (mínimo 12 caracteres)</label>
+        <input className="w-full rounded border p-2" id="new-password" name="password" type="password" autoComplete="new-password" minLength={12} required />
+        <label className="block" htmlFor="confirm-password">Repite la contraseña</label>
+        <input className="w-full rounded border p-2" id="confirm-password" name="confirmation" type="password" autoComplete="new-password" minLength={12} required />
+        <button className="rounded bg-slate-900 px-4 py-2 text-white" disabled={saving}>Guardar contraseña</button>
+      </form>
+      <p role="status">{message}</p>
+    </details>
+  )
 }
 
 function ConnectedPanel({ children, ownerId }: { children: ReactNode; ownerId: string }) {
