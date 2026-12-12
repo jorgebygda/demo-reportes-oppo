@@ -6,8 +6,12 @@ import {
   useReducer,
   useEffect,
   useCallback,
+  useRef,
+  useState,
+  type FormEvent,
   ReactNode,
 } from "react"
+import { createClient, type Session } from "@supabase/supabase-js"
 import { DailyReport, CompetitionReport, StockEntry, SaleEntry, CampaignConfig, WorkingDayConfig } from "@/lib/types"
 import { products as localProducts, storeName as localStoreName } from "@/lib/mockData"
 import { monthlyObjectives } from "@/lib/objectives"
@@ -28,8 +32,12 @@ interface AppState {
   loading: boolean
 }
 
+type SavedState = Pick<AppState, "dailyReports" | "competitionReports" | "currentStock"> & Partial<Pick<AppState, "campaignConfig" | "monthlyObjectives">>
+
+const supabase = createClient("https://mkkcrcfyyqcanazbgcrz.supabase.co", "sb_publishable_G-GPAL6VnPH1-fgTmQjjhQ_G4_vlEWf")
+
 type Action =
-  | { type: "INIT_STATE"; payload: { dailyReports: DailyReport[]; competitionReports: CompetitionReport[]; currentStock: StockEntry[] } }
+  | { type: "INIT_STATE"; payload: SavedState }
   | { type: "SET_REPORT_DATE"; payload: string }
   | { type: "SET_STOCK"; payload: { productId: string; color?: string; quantity: number } }
   | { type: "SET_SALE"; payload: { productId: string; color?: string; quantity: number } }
@@ -204,18 +212,104 @@ interface AppContextType {
 const AppContext = createContext<AppContextType | undefined>(undefined)
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(appReducer, initialState)
+  const [session, setSession] = useState<Session | null | undefined>(undefined)
+  const [email, setEmail] = useState("")
+  const [message, setMessage] = useState("")
+  const [sending, setSending] = useState(false)
 
   useEffect(() => {
-    dispatch({ type: "INIT_STATE", payload: { dailyReports: [], competitionReports: [], currentStock: buildInitialStock() } })
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next))
+    return () => data.subscription.unsubscribe()
   }, [])
+
+  async function sendLink(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSending(true)
+    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: {
+      shouldCreateUser: false,
+      emailRedirectTo: window.location.origin,
+    } })
+    setMessage(error ? "No se pudo enviar el enlace. Comprueba el correo y vuelve a intentarlo en unos minutos." : "Revisa tu correo y abre el enlace en este dispositivo.")
+    setSending(false)
+  }
+
+  if (session === undefined) return <p className="p-6">Comprobando sesión…</p>
+  if (!session) return (
+    <main className="mx-auto max-w-sm p-6 mt-10">
+      <h1 className="text-xl font-semibold">Acceso al panel OPPO</h1>
+      <form className="mt-5 space-y-3" onSubmit={sendLink}>
+        <label className="block" htmlFor="panel-email">Correo electrónico</label>
+        <input className="w-full rounded border p-3" id="panel-email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
+        <button className="w-full rounded bg-slate-900 p-3 text-white" disabled={sending}>Enviar enlace de acceso</button>
+      </form>
+      <p className="mt-4 text-sm" role="status">{message}</p>
+    </main>
+  )
+  return <ConnectedPanel key={session.user.id} ownerId={session.user.id}>{children}</ConnectedPanel>
+}
+
+function ConnectedPanel({ children, ownerId }: { children: ReactNode; ownerId: string }) {
+  const [state, dispatch] = useReducer(appReducer, initialState)
+  const [loadError, setLoadError] = useState("")
+  const [saveError, setSaveError] = useState("")
+  const version = useRef<number | null>(null)
+  const saving = useRef(false)
+  const persisted = useRef<SavedState | null>(null)
+
+  useEffect(() => {
+    let mounted = true
+    void supabase.from("oppo_panel_state").select("revision,payload").eq("owner_id", ownerId).single().then(({ data, error }) => {
+      if (!mounted) return
+      if (error || !data) {
+        setLoadError("No se pudo abrir la base del panel con esta cuenta.")
+        return
+      }
+      version.current = data.revision
+      persisted.current = data.payload as SavedState
+      dispatch({ type: "INIT_STATE", payload: persisted.current })
+    })
+    return () => { mounted = false }
+  }, [ownerId])
+
+  const save = useCallback(async (action: Action) => {
+    const revision = version.current
+    const previous = persisted.current
+    if (revision === null || !previous) throw new Error("El panel aún está cargando")
+    if (saving.current) {
+      setSaveError("Hay otro guardado en curso. Espera y vuelve a intentarlo.")
+      throw new Error("Guardado en curso")
+    }
+    const next = appReducer({ ...state, ...previous, currentStock: state.currentStock }, action)
+    const payload: SavedState = {
+      dailyReports: next.dailyReports,
+      competitionReports: next.competitionReports,
+      currentStock: action.type === "SAVE_STOCK_UPDATE" || action.type === "RESET_STATE" ? next.currentStock : previous.currentStock,
+      campaignConfig: next.campaignConfig,
+      monthlyObjectives: next.monthlyObjectives,
+    }
+    saving.current = true
+    setSaveError("")
+    try {
+      const { data, error } = await supabase.from("oppo_panel_state").update({ payload, revision: revision + 1 }).eq("owner_id", ownerId).eq("revision", revision).select("revision").maybeSingle()
+      if (error) throw new Error("No se pudo guardar en Supabase. Conserva los cambios y vuelve a intentarlo.")
+      if (!data) throw new Error("Otro dispositivo actualizó los datos. Antes de recargar, anota los cambios que aún tengas pendientes.")
+      version.current = data.revision
+      persisted.current = payload
+      dispatch(action)
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "No se han guardado los cambios.")
+      throw error
+    } finally {
+      saving.current = false
+    }
+  }, [ownerId, state])
 
   const saveDailyReport = useCallback(async () => {
     const date = state.reportDate
     const existingIdx = state.dailyReports.findIndex((r) => r.date === date)
     const reportId = existingIdx >= 0 ? state.dailyReports[existingIdx].id : `r${Date.now()}`
 
-    const activeSales = state.currentSales.filter((s) => s.quantity > 0)
+    const activeSales = state.currentSales.filter((s) => s.quantity !== 0)
     const stockForReport = activeSales.map((s) => {
       const c = s.color ?? ""
       return {
@@ -234,40 +328,43 @@ export function AppProvider({ children }: { children: ReactNode }) {
       createdAt: new Date().toISOString(),
     }
 
-    dispatch({ type: "SAVE_DAILY_REPORT", payload: report })
-  }, [state.reportDate, state.currentSales, state.currentStock, state.dailyReports])
+    await save({ type: "SAVE_DAILY_REPORT", payload: report })
+  }, [state.reportDate, state.currentSales, state.currentStock, state.dailyReports, save])
 
   const saveStockUpdate = useCallback(async () => {
-    dispatch({ type: "SAVE_STOCK_UPDATE" })
-  }, [])
+    await save({ type: "SAVE_STOCK_UPDATE" })
+  }, [save])
 
   const saveCompetitionReport = useCallback(async (report: CompetitionReport) => {
-    dispatch({ type: "SAVE_COMPETITION_REPORT", payload: report })
-  }, [])
+    await save({ type: "SAVE_COMPETITION_REPORT", payload: report })
+  }, [save])
 
   const loadSalesFromReport = useCallback((report: DailyReport) => {
     dispatch({ type: "LOAD_SALES_FROM_REPORT", payload: report })
   }, [])
 
   const setMonthlyTarget = useCallback(async (value: number) => {
-    dispatch({ type: "SET_MONTHLY_TARGET", payload: value })
-  }, [])
+    await save({ type: "SET_MONTHLY_TARGET", payload: value })
+  }, [save])
 
   const setCampaignConfig = useCallback(async (config: CampaignConfig) => {
-    dispatch({ type: "SET_CAMPAIGN_CONFIG", payload: config })
-  }, [])
+    await save({ type: "SET_CAMPAIGN_CONFIG", payload: config })
+  }, [save])
 
   const setWorkingDay = useCallback(async (date: string, isWorkingDay: boolean, shiftsRemaining: number) => {
-    dispatch({ type: "SET_WORKING_DAY", payload: { date, isWorkingDay, shiftsRemaining } })
-  }, [])
+    await save({ type: "SET_WORKING_DAY", payload: { date, isWorkingDay, shiftsRemaining } })
+  }, [save])
 
   const resetSalesAndStock = useCallback(async () => {
-    dispatch({ type: "RESET_STATE" })
-  }, [])
+    await save({ type: "RESET_STATE" })
+  }, [save])
 
   const resetAllData = useCallback(async () => {
-    dispatch({ type: "RESET_STATE" })
-  }, [])
+    await save({ type: "RESET_STATE" })
+  }, [save])
+
+  if (loadError) return <p className="p-6" role="alert">{loadError}</p>
+  if (state.loading) return <p className="p-6">Cargando tus reportes…</p>
 
   return (
     <AppContext.Provider
@@ -285,6 +382,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         resetSalesAndStock,
       }}
     >
+      {saveError && <p className="bg-red-50 p-3 text-sm text-red-800" role="alert">{saveError}</p>}
       {children}
     </AppContext.Provider>
   )
