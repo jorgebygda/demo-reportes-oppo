@@ -1,9 +1,10 @@
-import type { Metadata } from "next"
+﻿import type { Metadata } from "next"
 import { Inter } from "next/font/google"
 import "./globals.css"
 import { AppProvider } from "@/context/AppContext"
 import BottomNav from "@/components/BottomNav"
 import Toast from "@/components/Toast"
+import { ErrorBoundary } from "@/components/ErrorBoundary"
 
 const inter = Inter({ subsets: ["latin"] })
 
@@ -34,7 +35,9 @@ export default function RootLayout({
         <AppProvider>
           <div className="max-w-lg mx-auto min-h-screen relative">
             <Toast />
-            <main>{children}</main>
+            <ErrorBoundary>
+              <main>{children}</main>
+            </ErrorBoundary>
             <BottomNav />
           </div>
         </AppProvider>
@@ -42,3 +45,4 @@ export default function RootLayout({
     </html>
   )
 }
+
